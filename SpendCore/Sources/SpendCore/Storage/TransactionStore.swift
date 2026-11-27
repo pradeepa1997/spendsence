@@ -280,7 +280,8 @@ public actor TransactionStore {
         )
         let bank = IngestionRules.bankName(for: parsed, sender: sender)
         return nearby.contains { existing in
-            existing.amount == parsed.amount
+            !existing.isTransferCounterpart // a hand-made transfer side is replaced by the real SMS, not a duplicate
+                && existing.amount == parsed.amount
                 && existing.currency == parsed.currency
                 && existing.account?.matches(bankName: bank, last4: parsed.last4) == true
         }
@@ -313,6 +314,7 @@ public actor TransactionStore {
         context.insert(transaction)
         transaction.account = account
         transaction.rawMessage = raw
+        transaction.cardLast4 = parsed.last4
 
         // Merchant rules (rename + category), then built-in keywords.
         let resolution = try CategoryService.resolve(merchant: parsed.merchant, type: parsed.type, in: context)
@@ -321,6 +323,9 @@ public actor TransactionStore {
             transaction.merchant = renamed
         }
         resolution.rule?.hitCount += 1
+
+        // Money out of one of the user's accounts and the same amount into another: a transfer, not spending/income.
+        try TransferService.autoPair(transaction, in: context)
         raw.status = status
         raw.failureReason = reason
         raw.parserVersion = ParsingPipeline.version

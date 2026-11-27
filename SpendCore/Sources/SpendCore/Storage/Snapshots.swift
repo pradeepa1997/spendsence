@@ -45,6 +45,9 @@ public struct TransactionSnapshot: Sendable, Equatable {
     public let categorySystemKey: String?
     public let isReviewed: Bool
     public let note: String?
+    public let cardLast4: String?
+    public let transferPeerID: UUID?
+    public let isTransferCounterpart: Bool
 
     init(_ transaction: Transaction) {
         id = transaction.id
@@ -66,6 +69,9 @@ public struct TransactionSnapshot: Sendable, Equatable {
         categorySystemKey = transaction.category?.systemKey
         isReviewed = transaction.isReviewed
         note = transaction.note
+        cardLast4 = transaction.cardLast4
+        transferPeerID = transaction.transferPeerID
+        isTransferCounterpart = transaction.isTransferCounterpart
     }
 }
 

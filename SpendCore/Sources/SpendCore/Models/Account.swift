@@ -54,6 +54,15 @@ public final class Account {
         "\(bankName)|\(last4 ?? "")"
     }
 
+    /// Endings of cards/accounts linked into this one (e.g. a supplementary card), from the merge aliases.
+    public var linkedEndings: [String] {
+        mergedKeys.compactMap { key in
+            let parts = key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2, !parts[1].isEmpty else { return nil }
+            return String(parts[1])
+        }
+    }
+
     /// Whether an SMS for (bank, ending) belongs to this account, directly or through a merge alias.
     public func matches(bankName: String, last4: String?) -> Bool {
         if self.bankName == bankName && IngestionRules.sameAccount(self.last4, last4) { return true }

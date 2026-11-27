@@ -58,6 +58,8 @@ public enum EditorError: Error, LocalizedError, Equatable {
     case invalidCreditLimit
     case cannotMergeIntoItself
     case invalidBudget
+    case sameAccountTransfer
+    case notTransferable
 
     public var errorDescription: String? {
         switch self {
@@ -67,6 +69,8 @@ public enum EditorError: Error, LocalizedError, Equatable {
         case .invalidCreditLimit: "The credit limit must be greater than 0."
         case .cannotMergeIntoItself: "Choose a different account to merge into."
         case .invalidBudget: "The budget must be greater than 0."
+        case .sameAccountTransfer: "Choose a different account for the other side of the transfer."
+        case .notTransferable: "Only expenses and income can be marked as transfers."
         }
     }
 }
@@ -110,6 +114,7 @@ public struct TransactionEditor {
         )
         context.insert(transaction)
         transaction.account = account
+        transaction.cardLast4 = account.last4
         transaction.isReviewed = true
 
         if let chosen = try chosenCategory(for: draft) {
@@ -234,6 +239,53 @@ public struct TransactionEditor {
     public func dismiss(_ raw: RawMessage) throws {
         raw.status = .ignored
         raw.failureReason = "Dismissed by user"
+        try save()
+    }
+
+    // MARK: Transfers between own accounts
+
+    /// Marks `transaction` as a transfer to/from `otherAccount`. Uses the matching transaction on that account if
+    /// there is one (same amount, opposite direction, within 3 days); otherwise creates the other side there, so
+    /// that account's balance moves too. Returns the other side.
+    @discardableResult
+    public func markAsTransfer(_ transaction: Transaction, otherAccount: Account) throws -> Transaction {
+        guard otherAccount.id != transaction.account?.id else { throw EditorError.sameAccountTransfer }
+        guard let direction = TransferService.direction(of: transaction.type) else { throw EditorError.notTransferable }
+        if transaction.isTransfer {
+            try TransferService.unlink(transaction, in: context)
+        }
+
+        let peer: Transaction
+        if let existing = try TransferService.bestCounterpart(
+            for: transaction, window: TransferService.manualPairWindow, onAccount: otherAccount.id, in: context
+        ) {
+            peer = existing
+        } else {
+            let fromName = transaction.account?.displayName ?? "another account"
+            peer = Transaction(
+                amount: transaction.amount,
+                currency: transaction.currency,
+                type: direction == .outgoing ? .credit : .transfer,
+                merchant: direction == .outgoing ? "Transfer from \(fromName)" : "Transfer to \(fromName)",
+                occurredAt: transaction.occurredAt,
+                confidence: 1,
+                source: .manual,
+                isUserEdited: true
+            )
+            context.insert(peer)
+            peer.account = otherAccount
+            peer.isReviewed = true
+            peer.isTransferCounterpart = true
+        }
+        try TransferService.link(transaction, peer, in: context)
+        transaction.isReviewed = true
+        try save()
+        return peer
+    }
+
+    /// Turns a transfer back into ordinary transactions (deletes a side the app created).
+    public func unlinkTransfer(_ transaction: Transaction) throws {
+        try TransferService.unlink(transaction, in: context)
         try save()
     }
 
@@ -370,6 +422,10 @@ public struct TransactionEditor {
     // MARK: Private
 
     private func remove(_ transaction: Transaction, reason: String) throws {
+        if transaction.isTransfer {
+            try TransferService.unlink(transaction, in: context)
+        }
+        if transaction.isDeleted { try save(); return }
         if let raw = transaction.rawMessage {
             raw.status = .ignored
             raw.failureReason = reason

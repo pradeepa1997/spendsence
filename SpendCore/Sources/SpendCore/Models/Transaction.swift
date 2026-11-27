@@ -28,6 +28,13 @@ public final class Transaction {
     /// The user approved or edited this transaction, so it no longer shows in the review queue.
     public var isReviewed: Bool = false
     public var createdAt: Date
+    /// The card or account ending in the SMS. Differs from `account.last4` for a linked (e.g. supplementary) card.
+    public var cardLast4: String?
+    /// The other half of a transfer between the user's own accounts (money out of one, into another).
+    public var transferPeerID: UUID?
+    /// Created by the app as the receiving/sending side of a transfer the user marked by hand
+    /// (the other bank sent no SMS). Replaced automatically if that bank's SMS arrives later.
+    public var isTransferCounterpart: Bool = false
     public var account: Account?
     @Relationship(deleteRule: .nullify, inverse: \RawMessage.transaction)
     public var rawMessage: RawMessage?
@@ -45,6 +52,11 @@ public final class Transaction {
     /// True when the parser was not confident enough to auto-accept this transaction.
     public var needsReview: Bool {
         confidence < ParsingPipeline.autoAcceptThreshold - 1e-9
+    }
+
+    /// Part of a transfer between the user's own accounts.
+    public var isTransfer: Bool {
+        transferPeerID != nil
     }
 
     /// Low confidence and not yet approved or edited by the user.
