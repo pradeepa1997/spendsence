@@ -27,6 +27,8 @@ struct TransactionFormView: View {
     @State private var currency: String
     /// Add mode only: nil = Cash.
     @State private var accountID: UUID?
+    /// Add mode, type Transfer: the account the money went to.
+    @State private var toAccountID: UUID?
 
     @State private var errorText: String?
     @State private var pendingRule: EditOutcome?
@@ -87,10 +89,18 @@ struct TransactionFormView: View {
                 CategoryPicker(selection: $categoryID)
                 DatePicker("Date", selection: $date)
                 if isAdding {
-                    Picker("Account", selection: $accountID) {
+                    Picker(type == .transfer ? "From account" : "Account", selection: $accountID) {
                         Text(TransactionEditor.cashAccountName).tag(UUID?.none)
                         ForEach(accounts.filter { $0.kind != .cash && $0.bankName != TransactionEditor.cashAccountName && !$0.isHidden }) { account in
                             Text(account.displayName).tag(Optional(account.id))
+                        }
+                    }
+                    if type == .transfer {
+                        Picker("To account", selection: $toAccountID) {
+                            Text("Choose…").tag(UUID?.none)
+                            ForEach(accounts.filter { !$0.isHidden && $0.id != accountID }) { account in
+                                Text(account.displayName).tag(Optional(account.id))
+                            }
                         }
                     }
                 }
@@ -162,7 +172,19 @@ struct TransactionFormView: View {
         do {
             switch mode {
             case .add(let raw):
-                try editor.addManual(draft, linking: raw)
+                var destination: Account?
+                if type == .transfer {
+                    guard let toAccountID, let chosen = accounts.first(where: { $0.id == toAccountID }) else {
+                        errorText = "Choose the account the money went to."
+                        return
+                    }
+                    destination = chosen
+                }
+                let added = try editor.addManual(draft, linking: raw)
+                if let destination {
+                    // Records the arriving side too, so both balances move and it isn't counted as spending.
+                    try editor.markAsTransfer(added, otherAccount: destination)
+                }
                 AppEvents.dataChanged()
                 dismiss()
             case .edit(let transaction):

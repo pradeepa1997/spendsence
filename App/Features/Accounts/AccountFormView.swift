@@ -166,7 +166,7 @@ struct SetBalanceView: View {
     }
 }
 
-/// Merge this account into another (e.g. a card number and its account number for the same account).
+/// Links this account into another: a supplementary card into the main card, or a second number of the same account.
 struct MergeAccountView: View {
     let account: Account
     /// Called right after a successful merge, before this sheet closes (the source account no longer exists).
@@ -197,29 +197,29 @@ struct MergeAccountView: View {
         let candidates = accounts.filter { $0.id != sourceID }
         Form {
             Section {
-                Picker("Merge into", selection: $targetID) {
+                Picker("Main card or account", selection: $targetID) {
                     Text("Choose…").tag(UUID?.none)
                     ForEach(candidates) { candidate in
                         Text(candidate.displayName).tag(Optional(candidate.id))
                     }
                 }
             } footer: {
-                Text("All of “\(sourceName)”'s transactions move to the chosen account, and future SMS for it go there too. “\(sourceName)” is then removed.")
+                Text("For a supplementary card, choose the main card. All of “\(sourceName)”'s transactions move there and future SMS for it go there too, so both cards share one balance and limit. Each transaction still shows which card was used.")
             }
         }
-        .navigationTitle("Merge account")
+        .navigationTitle("Link account")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Merge") { confirm = true }
+                Button("Link") { confirm = true }
                     .disabled(targetID == nil)
             }
         }
-        .confirmationDialog("Merge “\(sourceName)”?", isPresented: $confirm, titleVisibility: .visible) {
-            Button("Merge", role: .destructive) { merge(into: candidates) }
+        .confirmationDialog("Link “\(sourceName)” to this account?", isPresented: $confirm, titleVisibility: .visible) {
+            Button("Link", role: .destructive) { merge(into: candidates) }
         } message: {
             Text("This can't be undone.")
         }

@@ -23,6 +23,8 @@ xcodebuild -scheme SpendSense -destination 'generic/platform=iOS Simulator' CODE
 - `TransactionCategory` (not `Category`, which clashes with the Objective-C runtime typedef).
 - Balances: `BalanceCalculator` (pure) over `AccountService.events(for:)`. Account matching (exact → compatible ending
   → merge alias) lives only in `AccountService.upsert`; dedup uses `Account.matches`.
+- Transfers between own accounts: `Transfers/TransferService` (auto-pair at ingest, link/unlink); the editor's
+  `markAsTransfer` creates an `isTransferCounterpart` side when the other bank sends no SMS. Dedup ignores those.
 - `TransactionStore` creates a fresh `ModelContext` per operation and passes `PersistentIdentifier`s, never models.
 - In `@Query`, use the `filter:`/`sort:` forms; descriptor-based `@Query(...)` didn't compile with this SDK.
 - Two targets: the app and `SpendSenseWidgets` (reads the store via `DashboardSnapshot.load`; never writes).
@@ -40,7 +42,7 @@ xcodebuild -scheme SpendSense -destination 'generic/platform=iOS Simulator' CODE
   Accounts, Budgets, Onboarding, Settings, Messages, Simulate, Shared;
   `App/Navigation` for deep links). `Widgets/`: the widget extension. Tabs: Dashboard · Transactions · Review · More.
 - `SpendCore/Sources/SpendCore/`: `Models`, `Storage`, `Parsing`, `Ingestion`, `Categorization`, `Editing`, `Summary`,
-  `Accounts`, `Support`, `Resources/templates.json`.
+  `Accounts`, `Transfers`, `Budgets`, `Support`, `Resources/templates.json`.
 - `SpendCore/Tests/SpendCoreTests/`: Swift Testing suites + JSON fixture corpus.
 
 ## Spec deviations (agreed)

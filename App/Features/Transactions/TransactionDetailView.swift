@@ -8,6 +8,7 @@ struct TransactionDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var showEdit = false
+    @State private var showTransferPicker = false
     @State private var confirmDelete = false
     @State private var errorText: String?
     /// Set before deleting so the view stops reading the model.
@@ -49,6 +50,9 @@ struct TransactionDetailView: View {
             Section("Details") {
                 LabeledContent("Type", value: transaction.type.label)
                 LabeledContent("Account", value: transaction.account?.displayName ?? "—")
+                if let card = transaction.cardLast4, card != transaction.account?.last4 {
+                    LabeledContent("Card used", value: "••\(card)")
+                }
                 LabeledContent("Date") {
                     Text(transaction.occurredAt, format: .dateTime)
                 }
@@ -71,6 +75,8 @@ struct TransactionDetailView: View {
                     }
                 }
             }
+
+            transferSection
 
             if let raw = transaction.rawMessage {
                 Section("Original SMS") {
@@ -104,6 +110,11 @@ struct TransactionDetailView: View {
         .toolbar {
             Button("Edit") { showEdit = true }
         }
+        .sheet(isPresented: $showTransferPicker) {
+            NavigationStack {
+                TransferAccountPicker(transaction: transaction)
+            }
+        }
         .sheet(isPresented: $showEdit) {
             NavigationStack {
                 TransactionFormView(mode: .edit(transaction))
@@ -116,6 +127,57 @@ struct TransactionDetailView: View {
     }
 
     private var editor: TransactionEditor { TransactionEditor(context: context) }
+
+    @ViewBuilder
+    private var transferSection: some View {
+        if transaction.isTransfer {
+            let peer = try? TransferService.peer(of: transaction, in: context)
+            Section {
+                if let peer {
+                    NavigationLink {
+                        TransactionDetailView(transaction: peer)
+                    } label: {
+                        LabeledContent(transaction.type == .transfer ? "To" : "From",
+                                       value: peer.account?.displayName ?? "—")
+                    }
+                    if peer.isTransferCounterpart || transaction.isTransferCounterpart {
+                        Text("That bank sent no SMS, so SpendSense added this side. It's replaced automatically if the SMS arrives.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Button("Not a transfer", role: .destructive) { unlinkTransfer() }
+            } header: {
+                Text("Transfer between your accounts")
+            } footer: {
+                Text("Transfers aren't counted as spending or income; both accounts' balances include them.")
+            }
+        } else if TransferService.direction(of: transaction.type) != nil, transaction.account != nil {
+            Section {
+                Button {
+                    showTransferPicker = true
+                } label: {
+                    Label("Transfer between my accounts…", systemImage: "arrow.left.arrow.right")
+                }
+            } footer: {
+                Text("Use this when the money moved to or from another of your accounts, so it isn't counted as spending or income and both balances update.")
+            }
+        }
+    }
+
+    private func unlinkTransfer() {
+        // Unlinking deletes a side the app created; stop reading it first if that's the one shown.
+        let removesThis = transaction.isTransferCounterpart
+        if removesThis { isRemoved = true }
+        do {
+            try editor.unlinkTransfer(transaction)
+            AppEvents.dataChanged()
+            if removesThis { dismiss() }
+        } catch {
+            isRemoved = false
+            errorText = error.localizedDescription
+        }
+    }
 
     private func remove(markNotATransaction: Bool) {
         let target = transaction

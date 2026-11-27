@@ -1,4 +1,5 @@
 import Charts
+import SwiftData
 import SwiftUI
 import SpendCore
 
@@ -13,6 +14,9 @@ struct AccountDetailView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
+    @Query(sort: \Account.displayName)
+    private var allAccounts: [Account]
+
     @State private var sheet: SheetKind?
     @State private var errorText: String?
     /// Set when this account was merged away, so the view stops reading the deleted model.
@@ -21,7 +25,7 @@ struct AccountDetailView: View {
     var body: some View {
         Group {
             if isRemoved {
-                ContentUnavailableView("Account merged", systemImage: "arrow.triangle.merge")
+                ContentUnavailableView("Account linked", systemImage: "link")
             } else {
                 details
             }
@@ -106,8 +110,8 @@ struct AccountDetailView: View {
                 if let threshold = account.lowBalanceThreshold {
                     LabeledContent("Low-balance alert", value: AmountFormatter.string(threshold, currency: BalanceText.currency))
                 }
-                if !account.mergedKeys.isEmpty {
-                    LabeledContent("Merged accounts", value: "\(account.mergedKeys.count)")
+                if !account.linkedEndings.isEmpty {
+                    LabeledContent("Linked cards", value: account.linkedEndings.map { "••\($0)" }.joined(separator: ", "))
                 }
                 if account.isHidden {
                     LabeledContent("Hidden", value: "Yes")
@@ -132,10 +136,19 @@ struct AccountDetailView: View {
                 Button {
                     sheet = .merge
                 } label: {
-                    Label("Merge into another account…", systemImage: "arrow.triangle.merge")
+                    Label("Link to main card or account…", systemImage: "link")
                 }
             } footer: {
-                Text("Balances come from your bank SMS. Transactions without a balance in the SMS adjust the last known balance, shown as estimated.")
+                Text("Balances come from your bank SMS. Transactions without a balance in the SMS adjust the last known balance, shown as estimated. Use “Link” for a supplementary card or a second number of the same account: its transactions and future SMS go to the main account, which keeps one balance.")
+            }
+
+            if let siblingCard {
+                Section {
+                    Label("Is this a supplementary card of \(siblingCard.displayName)? Use “Link to main card or account” to keep one balance for both.",
+                          systemImage: "lightbulb")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if !recent.isEmpty {
@@ -154,6 +167,14 @@ struct AccountDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button("Edit") { sheet = .edit }
+        }
+    }
+
+    /// Another credit card from the same bank: a hint that one may be a supplementary card of the other.
+    private var siblingCard: Account? {
+        guard account.kind == .creditCard else { return nil }
+        return allAccounts.first { other in
+            other.id != account.id && other.kind == .creditCard && other.bankName == account.bankName && !other.isHidden
         }
     }
 

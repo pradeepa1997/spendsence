@@ -22,6 +22,12 @@ Specs: `PHASE1_SPEC.md` (SMS ingestion), `PHASE2_SPEC.md` (categories, editing, 
   their type (bank account, debit card, credit card, cash). Balances come from the latest SMS that states one;
   later transactions without a balance adjust it (shown as *estimated*). Credit cards show available credit and, with
   a limit, what you owe. Set balance, low-balance alerts, hide, and merge duplicate accounts.
+- **Transfers between your accounts:** money leaving one account and the same amount arriving in another within
+  3 hours is paired automatically. Transfers aren't spending or income, and both balances move. If the other bank
+  sends no SMS, open the transaction → *Transfer between my accounts…*, or add one with type **Transfer** and a
+  *To account*. SpendSense then adds the other side, and replaces it if that bank's SMS arrives later.
+- **Supplementary cards:** open the supplementary card's account → *Link to main card or account…*. Both cards then
+  share one account, balance and limit, and each transaction shows the card used.
 - **Budgets** (More → Budgets, Dashboard card): a monthly budget per category with progress bars; notifications
   at 80% and 100% (once per category per month).
 - **Notifications:** one per logged SMS ("LKR 2,450.00 – Keells Super", "Groceries · HNB ••4821") with
@@ -195,6 +201,9 @@ Ready in the repo: app icon (`App/Assets.xcassets`), privacy manifest (`App/Priv
 | Ingest contexts | `TransactionStore` uses a fresh `ModelContext` per operation | A long-lived background context kept stale copies of objects edited in the UI |
 | Credit card "balance" | Stored and shown as available credit; owed = limit − available when a limit is set | Sri Lankan card SMS report available credit, not the outstanding amount |
 | Foreign-currency transactions | Don't adjust LKR balances (a later SMS balance still resets) | No exchange rate on-device |
+| Own-account transfers | Auto-paired by amount, currency and opposite direction across two accounts within 3 h; the outgoing side becomes `.transfer`, both go to Transfers | Not counted as spending or income, and both balances stay right. Wider windows risk pairing unrelated payments |
+| Hand-marked transfers | The app creates the missing side (`isTransferCounterpart`); a later real SMS replaces it, and dedup ignores it | Balance of a bank that sends no SMS still moves |
+| Supplementary cards | "Link" (the merge from Phase 2.5) plus `Transaction.cardLast4` | One shared balance/limit, but you can still see which card was used |
 | Duplicate summaries etc. | `Logged …`, `Logged for review: …`, `Ignored: …`, `Duplicate: … already logged`, `Failed: …` | |
 
 ## Known limitations (Phase 1)
