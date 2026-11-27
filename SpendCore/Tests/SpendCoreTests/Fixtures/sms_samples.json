@@ -472,5 +472,35 @@
       "balanceAfter": "1050408.41",
       "occurredAt": "2026-11-13 09:02"
     }
+  },
+  {
+    "id": "dfcc_transfer_out",
+    "sender": "DFCC",
+    "receivedAt": "2026-11-27T10:00:00Z",
+    "body": "Your A/C No: ********6612 is debited with LKR3,000.00 on 27 NOV 2026 ref: Transfer Debit. Your bal is LKR46,076.99. If unauthorized call 0112350035",
+    "expect": {
+      "outcome": "parsed",
+      "amount": "3000.00",
+      "currency": "LKR",
+      "type": "debit",
+      "merchant": "Transfer Debit",
+      "last4": "6612",
+      "balanceAfter": "46076.99"
+    }
+  },
+  {
+    "id": "dfcc_transfer_in",
+    "sender": "DFCC",
+    "receivedAt": "2026-11-27T10:00:00Z",
+    "body": "Your A/C No: ********3384 is credited with LKR3,000.00 on 27 NOV 2026 ref: Transfer Credit-MobileBanking. Your bal is LKR2,951.08. If unauthorized call 0112350035",
+    "expect": {
+      "outcome": "parsed",
+      "amount": "3000.00",
+      "currency": "LKR",
+      "type": "credit",
+      "merchant": "Transfer Credit-mobilebanking",
+      "last4": "3384",
+      "balanceAfter": "2951.08"
+    }
   }
 ]

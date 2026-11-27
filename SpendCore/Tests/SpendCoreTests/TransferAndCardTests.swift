@@ -55,6 +55,40 @@ struct TransferAndCardTests {
         #expect(try account("Seylan", in: container).balance.value == Decimal(string: "12323.42"))
     }
 
+    /// Real-world case: moving money between two DFCC accounts with the mobile app. Both SMS carry only a date,
+    /// so they take the time they arrived; they arrive seconds apart.
+    @Test func transferBetweenTwoAccountsAtTheSameBank() async throws {
+        let (container, service, store, _) = try setUp()
+        let out = await service.ingest(
+            body: "Your A/C No: ********6612 is debited with LKR3,000.00 on 14 NOV 2026 ref: Transfer Debit. Your bal is LKR46,076.99. If unauthorized call 0112350035",
+            sender: "DFCC", receivedAt: t0
+        )
+        let into = await service.ingest(
+            body: "Your A/C No: ********3384 is credited with LKR3,000.00 on 14 NOV 2026 ref: Transfer Credit-MobileBanking. Your bal is LKR2,951.08. If unauthorized call 0112350035",
+            sender: "DFCC", receivedAt: t0.addingTimeInterval(40)
+        )
+        // Same bank, same amount, seconds apart, but different accounts: not a duplicate.
+        #expect(out.status == .parsed)
+        #expect(into.status == .parsed)
+
+        let snapshots = try await store.transactionSnapshots()
+        let outgoing = try #require(snapshots.first { $0.id == out.transactionID })
+        let incoming = try #require(snapshots.first { $0.id == into.transactionID })
+        #expect(outgoing.transferPeerID == incoming.id)
+        #expect(outgoing.type == .transfer)
+        #expect(incoming.categorySystemKey == DefaultCategories.transfers)
+
+        let summary = try #require(await service.monthlySummary(containing: t0))
+        #expect(summary.totalSpent == 0)
+        #expect(summary.totalIncome == 0)
+
+        let accounts = try container.mainContext.fetch(FetchDescriptor<Account>())
+        #expect(accounts.count == 2)
+        #expect(accounts.first { $0.last4 == "6612" }?.balance.value == Decimal(string: "46076.99"))
+        #expect(accounts.first { $0.last4 == "3384" }?.balance.value == Decimal(string: "2951.08"))
+        #expect(accounts.allSatisfy { $0.kind == .bankAccount })
+    }
+
     @Test func differentAmountsOrSameAccountDontPair() async throws {
         let (_, service, store, _) = try setUp()
         _ = await service.ingest(body: hnbOut, sender: "HNB", receivedAt: t0)
